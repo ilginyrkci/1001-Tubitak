@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownToLine,
   ArrowRight,
@@ -36,7 +36,7 @@ const EMPTY_DRAFT = {
 };
 
 const NAV_ITEMS = [
-  { id: "project", title: "Proje hazırlama", subtitle: "Başlık ve proje taslağı", icon: PencilLine },
+  { id: "project", title: "Proje hazırlama", subtitle: "Başlık ve yazım komutu", icon: PencilLine },
   { id: "review", title: "Danışman gözüyle değerlendir", subtitle: "Taslağa ikinci okuma", icon: Search },
   { id: "doi", title: "DOI kontrol et", subtitle: "Künye doğrulama", icon: Fingerprint },
   { id: "sources", title: "Resmî kaynaklar", subtitle: "Kurallar ve roller", icon: BookOpen },
@@ -141,17 +141,96 @@ ${text}`;
 }
 
 function buildWritingPrompt(draft) {
-  return `TÜBİTAK 1001 — PROJE TASLAĞI YAZIM KOMUTU
+  const existingSections = FIELDS
+    .filter((field) => draft[field.id].trim())
+    .map((field) => `${field.label}\n${draft[field.id].trim()}`)
+    .join("\n\n");
+  return `TÜBİTAK 1001 — İLK PROJE TASLAĞI
 
-Kamuya açık araştırma konumu kullanarak, aşağıdaki bölümler için düzenlenebilir bir ilk taslak hazırla: Özet / Summary, 1. Özgün Değer, 2. Yöntem, 3. Proje Yönetimi, 4. Yaygın Etki ve EK-1 Kaynaklar.
-
+Hedef program: 1001 – Bilimsel ve Teknolojik Araştırma Projelerini Destekleme Programı
 Araştırma konusu: ${draft.topic.trim()}
-${draft.title.trim() ? `Çalışma başlığı: ${draft.title.trim()}` : "Önce konuya uygun, kısa ve açıklayıcı bir çalışma başlığı öner."}
-${draft.institution.trim() ? `Yürütücü kurum: ${draft.institution.trim()}` : ""}
+Düzenlenebilir çalışma başlığı: ${draft.title.trim() || "Konuya uygun, araştırma sorusunu yansıtan bir başlık öner"}
+${draft.institution.trim() ? `Yürütücü kurum (ekip tarafından girildi): ${draft.institution.trim()}` : ""}
+${existingSections ? `\nMEVCUT EKİP TASLAĞI\nAşağıdaki kullanıcı metnini esas al; koru, geliştir ve eksik kısımları açıkça işaretle:\n\n${existingSections}` : ""}
 
-Kurallar: Kullanıcının vermediği ekip, veri, ön sonuç, bütçe, kurum onayı veya kaynak künyesini uydurma. Eksik bilgileri [BİLGİ GEREKLİ] olarak işaretle. Atıfları doğrulanmış gibi gösterme; yalnızca kullanıcının verdiği kaynakları kullan ve DOI doğrulamasını ayrıca öner. Süre, bütçe ve uygunluk koşullarını güncel resmî TÜBİTAK çağrı belgeleri kontrol edilmeden kesin kabul etme. Bu içerik bir çalışma taslağıdır; resmî başvuru veya hakem sonucu değildir.`;
+GÖREV
+Bu konuyu araştırma ekibinin doğrulayıp geliştireceği, TÜBİTAK 1001 başvuru formunun sırasını izleyen ilk proje taslağına dönüştür. Her ana bölümü aşağıdaki başlıkla, ayrı ve açık biçimde yaz. Özet bölümünde Türkçe ve İngilizce metin ile anahtar kelimeleri öner. Yöntemi araştırma sorusuna uygun seç ve tercihlerini gerekçelendir. Yönetim bölümünde örnek iş paketleri, aylar ve önem yüzdeleri ver; süreyi en fazla 36 ay, yüzdeleri toplam 100 olacak şekilde öneri olarak sun ve ekibin doğrulamasını iste. Yaygın etkiyi hedef kitle, kazanım, araç ve zamanlamayla açıkla. Kaynakları yalnızca gerçekten doğrulayabildiğinde kullan.
+
+ÇIKTI BAŞLIKLARI
+Proje Başlığı
+Yürütücü ve Kurum Bilgileri
+ÖZET / SUMMARY
+1. ÖZGÜN DEĞER
+2. YÖNTEM
+3. PROJE YÖNETİMİ
+4. YAYGIN ETKİ
+EK-1 KAYNAKLAR
+
+GÜVENİLİRLİK VE SINIRLAR
+Kullanıcının vermediği yürütücü, kurum, ekip, veri, örneklem, ön sonuç, saha erişimi, onay, iş birliği, fiyat veya kaynak künyesini uydurma. Bilinmeyen bilgileri [EKİP TAMAMLAYACAK: gereken bilgi] biçiminde işaretle. Literatürde ilk olma, nedensellik veya kaynakların iddiayı desteklediği sonucunu kanıt olmadan ileri sürme. DOI/künye veya içerik doğrulanmadıysa kaynağı doğrulanmış gibi gösterme. 2026 bütçe, süre, çağrı dönemi ve uygunluk koşullarını güncel TÜBİTAK belgelerinden kontrol edilmesi gereken bilgi olarak belirt; üst bütçe limitini otomatik talep tutarı yapma. Taslağın ekip tarafından gözden geçirilmesi gerektiğini ve resmî başvuru/hakem sonucu olmadığını belirt.
+
+YANITIN YAPIŞTIRILARAK AKTARILABİLMESİ
+Her bölüm başlığını tek başına bir satırda ve yukarıdaki başlıklarla aynı adla yaz. Alt başlıkları ayrı satıra koy. Yanıtı yalnızca taslak ve gerekli uyarılardan oluştur; giriş/sonuç sohbeti ekleme. Kullanıcı bu yanıtı çalışma paneline yapıştırarak bölümlere ayıracaktır.`;
 }
 
+function suggestProjectTitle(topic) {
+  const firstSentence = topic.trim().split(/[.!?\\n]/, 1)[0].trim();
+  if (!firstSentence) return "";
+  const title = firstSentence.charAt(0).toLocaleUpperCase("tr") + firstSentence.slice(1);
+  return title.length > 150 ? `${title.slice(0, 147).trimEnd()}...` : title;
+}
+
+function extractProposalSections(text) {
+  const sectionPatterns = [
+    { key: "title", pattern: /^\s*#{0,6}\s*(?:\*\*)?(?:proje basligi|project title)(?:\*\*)?\s*[:：—-]?\s*(.*)$/i },
+    { key: "institution", pattern: /^\s*#{0,6}\s*(?:\*\*)?(?:yurutucu ve kurum bilgileri|proje yurutucusu|projenin yurutulecegi kurum|yurutucu kurum)(?:\*\*)?\s*[:：—-]?\s*(.*)$/i },
+    { key: "executiveSummary", pattern: /^\s*#{0,6}\s*(?:\*\*)?(?:ozet(?:\s*\/\s*summary)?|summary|project summary|proje ozeti)(?:\*\*)?\s*[:：—-]?\s*(.*)$/i },
+    { key: "originalValue", pattern: /^\s*#{0,6}\s*(?:\*\*)?(?:1(?:\.\d+)*[.)]?\s*)?ozgun deger(?:\*\*)?\s*[:：—-]?\s*(.*)$/i },
+    { key: "method", pattern: /^\s*#{0,6}\s*(?:\*\*)?(?:2(?:\.\d+)*[.)]?\s*)?yontem(?:\*\*)?\s*[:：—-]?\s*(.*)$/i },
+    { key: "management", pattern: /^\s*#{0,6}\s*(?:\*\*)?(?:3(?:\.\d+)*[.)]?\s*)?proje yonetimi(?:\*\*)?\s*[:：—-]?\s*(.*)$/i },
+    { key: "impact", pattern: /^\s*#{0,6}\s*(?:\*\*)?(?:4(?:\.\d+)*[.)]?\s*)?yaygin etki(?:\*\*)?\s*[:：—-]?\s*(.*)$/i },
+    { key: "references", pattern: /^\s*#{0,6}\s*(?:\*\*)?(?:ek[- ]?1\s+)?(?:kaynaklar|references|bibliography)(?:\*\*)?\s*[:：—-]?\s*(.*)$/i },
+  ];
+  const sections = {};
+  let currentKey = "";
+
+  const separatedHeadings = text.replace(/\s+(?=#{1,6}\s)/g, "\n");
+  for (const line of separatedHeadings.split(/\r?\n/)) {
+    let normalizedLine = "";
+    const sourceOffsets = [];
+    for (let index = 0; index < line.length;) {
+      const character = String.fromCodePoint(line.codePointAt(index));
+      const nextIndex = index + character.length;
+      const normalizedCharacter = character.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+      for (const normalizedUnit of normalizedCharacter) {
+        normalizedLine += normalizedUnit;
+        sourceOffsets.push(nextIndex);
+      }
+      index = nextIndex;
+    }
+
+    const matched = sectionPatterns
+      .map((section) => ({ ...section, result: normalizedLine.match(section.pattern) }))
+      .find((section) => section.result);
+
+    if (matched) {
+      currentKey = matched.key;
+      if (!sections[currentKey]) sections[currentKey] = [];
+      const contentStart = matched.result.index + matched.result[0].length - matched.result[1].length;
+      const sourceContentStart = contentStart > 0 ? sourceOffsets[contentStart - 1] : 0;
+      const inlineContent = line.slice(sourceContentStart).trim();
+      if (inlineContent) sections[currentKey].push(inlineContent);
+    } else if (currentKey) {
+      sections[currentKey].push(line);
+    }
+  }
+
+  return Object.fromEntries(
+    Object.entries(sections)
+      .map(([key, lines]) => [key, lines.join("\n").trim()])
+      .filter(([, value]) => value),
+  );
+}
 function getCompletedCount(draft) {
   return [draft.topic, draft.title, ...FIELDS.map((field) => draft[field.id])].filter((value) => value.trim()).length;
 }
@@ -266,6 +345,9 @@ function App() {
   const [doiLoading, setDoiLoading] = useState(false);
   const [exportError, setExportError] = useState("");
   const [reviewDraftText, setReviewDraftText] = useState("");
+  const [promptGenerated, setPromptGenerated] = useState(false);
+  const [aiResponse, setAiResponse] = useState("");
+  const [importMessage, setImportMessage] = useState("");
 
   const completedCount = getCompletedCount(draft);
   const canExport = completedCount === 8;
@@ -290,6 +372,31 @@ function App() {
 
   function updateDraft(key, value) {
     setDraft((current) => ({ ...current, [key]: value }));
+  }
+
+  function generateWritingPrompt() {
+    if (!draft.topic.trim()) return;
+    if (!draft.title.trim()) updateDraft("title", suggestProjectTitle(draft.topic));
+    setPromptGenerated(true);
+    setImportMessage("");
+  }
+
+  function importAIResponse() {
+    const extracted = extractProposalSections(aiResponse);
+    const valuesToApply = Object.fromEntries(
+      Object.entries(extracted).filter(([key]) => Object.hasOwn(EMPTY_DRAFT, key) && key !== "topic"),
+    );
+    const importedCount = Object.keys(valuesToApply).length;
+    if (!importedCount) {
+      setImportMessage("Bölüm başlıkları tanınamadı. Yapay zekâ yanıtında ÖZET, 1. ÖZGÜN DEĞER, 2. YÖNTEM gibi başlıkların ayrı satırda olduğundan emin olun.");
+      return;
+    }
+
+    const overwritesExisting = Object.entries(valuesToApply).some(([key, value]) => draft[key].trim() && value.trim());
+    if (overwritesExisting && !window.confirm("Yanıttaki bölümler mevcut taslak alanlarının üzerine yazacak. Devam edilsin mi?")) return;
+
+    setDraft((current) => ({ ...current, ...valuesToApply }));
+    setImportMessage(`${importedCount} bölüm taslağa aktarıldı. Aktarılan içerikleri gözden geçirip düzenleyin.`);
   }
 
   async function copyText(text, label) {
@@ -363,7 +470,7 @@ function App() {
         <div className="brand">
           <div className="brand-kicker">TÜBİTAK 1001</div>
           <div className="brand-title">Proje Çalışma<br />Paneli</div>
-          <div className="brand-subtitle">{draft.institution || "Kişisel çalışma alanı"}</div>
+          <div className="brand-subtitle">İstanbul Arel Üniversitesi</div>
         </div>
         <nav className="nav-list" aria-label="Ana menü">
           {NAV_ITEMS.map((item) => {
@@ -418,9 +525,16 @@ function App() {
             <ProjectPage
               draft={draft}
               updateDraft={updateDraft}
+              promptGenerated={promptGenerated}
+              onGeneratePrompt={generateWritingPrompt}
+              onClearTopic={() => { updateDraft("topic", ""); updateDraft("title", ""); setPromptGenerated(false); setImportMessage(""); }}
+              onTopicChange={(value) => { updateDraft("topic", value); setPromptGenerated(false); }}
+              aiResponse={aiResponse}
+              setAiResponse={(value) => { setAiResponse(value); setImportMessage(""); }}
+              importMessage={importMessage}
+              onImportResponse={importAIResponse}
               canExport={canExport}
-              onCopy={() => copyText(buildDraftText(draft), "Proje taslağı")}
-              onWritingPrompt={() => copyText(buildWritingPrompt(draft), "Yazım komutu")}
+              onCopy={(text) => copyText(text, "Yazım komutu")}
               onWord={exportWord}
               onPdf={printPdf}
               exportError={exportError}
@@ -451,7 +565,26 @@ function App() {
   );
 }
 
-function ProjectPage({ draft, updateDraft, canExport, onCopy, onWritingPrompt, onWord, onPdf, exportError }) {
+function ProjectPage({
+  draft,
+  updateDraft,
+  promptGenerated,
+  onGeneratePrompt,
+  onClearTopic,
+  onTopicChange,
+  aiResponse,
+  setAiResponse,
+  importMessage,
+  onImportResponse,
+  canExport,
+  onCopy,
+  onWord,
+  onPdf,
+  exportError,
+}) {
+  const promptRef = useRef(null);
+  const prompt = promptGenerated ? buildWritingPrompt(draft) : "";
+
   return (
     <div className="project-layout">
       <section className="form-column">
@@ -461,12 +594,8 @@ function ProjectPage({ draft, updateDraft, canExport, onCopy, onWritingPrompt, o
             <span className="autosave-label"><Check size={14} /> Otomatik kaydedilir</span>
           </div>
           <label className="field-label" htmlFor="topic">Araştırma konunuz <span className="required">(zorunlu)</span></label>
-          <textarea id="topic" className="input textarea topic-input" value={draft.topic} onChange={(event) => updateDraft("topic", event.target.value)} placeholder="Neyi araştırmak, karşılaştırmak veya geliştirmek istiyorsunuz? Birkaç cümleyle yazın." rows={4} />
+          <textarea id="topic" className="input textarea topic-input" value={draft.topic} onChange={(event) => onTopicChange(event.target.value)} placeholder="Neyi araştırmak, karşılaştırmak veya geliştirmek istiyorsunuz? Birkaç cümleyle yazın." rows={4} />
           <p className="field-help"><Info size={15} /> Kamuya açık bir konu tanımı kullanın. Kişisel veya gizli veri paylaşmayın.</p>
-          <div className="writing-prompt-row">
-            <span><strong>Yapay zekâ ile taslağa başla</strong><small>Komut yalnızca panoya kopyalanır; dış servise otomatik gönderilmez.</small></span>
-            <button className="button button-secondary" disabled={!draft.topic.trim()} onClick={onWritingPrompt}><Sparkles size={16} /> Yazım komutu oluştur</button>
-          </div>
           <div className="form-grid">
             <div className="field">
               <label className="field-label" htmlFor="title">Proje başlığı <span className="required">(zorunlu)</span></label>
@@ -477,6 +606,11 @@ function ProjectPage({ draft, updateDraft, canExport, onCopy, onWritingPrompt, o
               <input id="institution" className="input" value={draft.institution} onChange={(event) => updateDraft("institution", event.target.value)} placeholder="Üniversite veya araştırma kurumu" />
             </div>
           </div>
+          <div className="writing-prompt-row">
+            <span><strong>Yapay zekâ ile taslağa başla</strong><small>Komut kopyalanır; seçtiğiniz sohbete otomatik gönderilmez.</small></span>
+            <button className="button button-secondary" disabled={!draft.topic.trim()} onClick={onGeneratePrompt}><Sparkles size={16} /> Başlık ve komut oluştur</button>
+          </div>
+          {draft.topic && <button className="text-button clear-topic" onClick={onClearTopic}>Konuyu temizle</button>}
         </div>
 
         <div className="section-heading-inline">
@@ -496,7 +630,7 @@ function ProjectPage({ draft, updateDraft, canExport, onCopy, onWritingPrompt, o
           ))}
         </div>
         <div className="export-bar">
-          <div className="export-copy"><ShieldCheck size={19} /><span><strong>{canExport ? "Taslak dışa aktarmaya hazır" : "Tüm proje aşamalarını tamamlayın"}</strong><small>Konu, başlık ve altı proje bölümü doldurulunca Word ve PDF seçenekleri açılır.</small></span></div>
+          <div className="export-copy"><ShieldCheck size={19} /><span><strong>{canExport ? "Taslak dışa aktarmaya hazır" : "Tüm proje aşamalarını tamamlayın"}</strong><small>Konu, başlık ve proje bölümleri tamamlandığında Word ve PDF seçenekleri açılır.</small></span></div>
           <div className="export-actions">
             <button className="button button-secondary" disabled={!canExport} onClick={onWord}><FileText size={17} /> Word indir</button>
             <button className="button button-primary" disabled={!canExport} onClick={onPdf}><ArrowDownToLine size={17} /> PDF olarak yazdır</button>
@@ -515,6 +649,7 @@ function ProjectPage({ draft, updateDraft, canExport, onCopy, onWritingPrompt, o
                 <span className="paper-label">TÜBİTAK 1001 · ÇALIŞMA TASLAĞI</span>
                 <h3>{draft.title || "Proje başlığı burada görünür"}</h3>
                 {draft.institution && <p className="paper-institution">{draft.institution}</p>}
+                {draft.topic && <div className="paper-section"><h4>ARAŞTIRMA KONUSU</h4><p>{draft.topic}</p></div>}
                 {FIELDS.map((field) => draft[field.id] && <div className="paper-section" key={field.id}><h4>{field.label}</h4><p>{draft[field.id]}</p></div>)}
               </>
             ) : (
@@ -529,8 +664,52 @@ function ProjectPage({ draft, updateDraft, canExport, onCopy, onWritingPrompt, o
             )}
           </div>
           <div className="preview-actions">
-            <button className="button button-primary button-wide" onClick={onCopy}><Copy size={16} /> Taslağı kopyala</button>
+            <button className="button button-primary button-wide" onClick={() => onCopy(buildDraftText(draft))}><Copy size={16} /> Taslağı kopyala</button>
             <div className="preview-disclaimer"><Info size={14} /> Kaynak künyeleri ayrıca doğrulanmalıdır. Panel resmî başvuru formunun yerine geçmez.</div>
+          </div>
+          <div className="ai-tools-panel">
+            <div className="preview-header"><div><div className="eyebrow">YAZIM KOMUTU</div><h2>Komut ön izlemesi</h2></div></div>
+            <div className="prompt-paper ai-prompt-paper">
+              {promptGenerated ? (
+                <>
+                  <div className="prompt-toolbar"><span>SALT OKUNUR ÖN İZLEME</span><span>{prompt.trim().split(/\s+/).length.toLocaleString("tr-TR")} kelime · {prompt.length.toLocaleString("tr-TR")} karakter</span></div>
+                  <textarea ref={promptRef} className="prompt-textarea" aria-label="Yazım komutu ön izlemesi" readOnly value={prompt} />
+                </>
+              ) : (
+                <div className="ai-prompt-empty">
+                  <h3>Yazım komutu burada belirecek.</h3>
+                  <ol>
+                    <li>Araştırma fikrinizi kendi cümlelerinizle yazın.</li>
+                    <li>Başlığı ve program önerisini kontrol edip düzenleyin.</li>
+                    <li>Komutu kopyalayıp seçtiğiniz yapay zekâ aracında çalıştırın.</li>
+                  </ol>
+                  <p>Panel proje metnini yazmaz; yalnızca dış sohbette kullanılacak komutu hazırlar.</p>
+                </div>
+              )}
+            </div>
+            <div className="prompt-actions">
+              <button className="button button-primary" disabled={!promptGenerated} onClick={() => onCopy(prompt)}><Copy size={16} /> Yazım komutunu kopyala</button>
+              <button className="button button-secondary" disabled={!promptGenerated} onClick={() => promptRef.current?.select()}><FileCheck2 size={16} /> Metnin tamamını seç</button>
+            </div>
+            <p className="field-help">Komutu kopyalayın ve kullanmak istediğiniz araçta sohbete yapıştırın.</p>
+            <div className="provider-links">
+              <a href="https://chatgpt.com/" target="_blank" rel="noreferrer">ChatGPT'yi aç <ExternalLink size={14} /></a>
+              <a href="https://claude.ai/new" target="_blank" rel="noreferrer">Claude'u aç <ExternalLink size={14} /></a>
+              <a href="https://gemini.google.com/app" target="_blank" rel="noreferrer">Gemini'yi aç <ExternalLink size={14} /></a>
+              <a className="consensus-link" href="https://consensus.app/" target="_blank" rel="noreferrer">Consensus'ta kaynak ara <ExternalLink size={14} /></a>
+            </div>
+            <p className="provider-note">Bağlantılar yeni sekmede açılır; konu veya taslak otomatik gönderilmez.</p>
+            {promptGenerated && (
+              <details className="card response-import">
+                <summary>Yapay zekâ yanıtını buraya aktar</summary>
+                <div className="response-import-content">
+                  <p>Yanıtı yapıştırıp başlıkları tanıtın; bulunan bölümler taslağa eklenir. Kişisel veya gizli bilgileri paylaşmayın.</p>
+                  <textarea className="input textarea" rows={9} value={aiResponse} onChange={(event) => setAiResponse(event.target.value)} placeholder="Sohbet aracındaki yanıtı buraya yapıştırın." />
+                  <button className="button button-primary" disabled={!aiResponse.trim()} onClick={onImportResponse}><ArrowDownToLine size={16} /> Bölümlere aktar</button>
+                  {importMessage && <p className={importMessage.includes("aktarıldı") ? "import-success" : "error-message"} role="status">{importMessage}</p>}
+                </div>
+              </details>
+            )}
           </div>
         </div>
       </aside>
